@@ -7,3 +7,10 @@ package org.fossify.messages.helpers
 fun matchesBlockedKeyword(body: String, keyword: String): Boolean {
     return matchesAnyRegexForm(keyword, body)
 }
+
+fun firstMatchingBlockedKeyword(body: String, keywords: Iterable<String>): String? {
+    if (body.isEmpty()) {
+        return null
+    }
+    return keywords.firstOrNull { keyword -> matchesBlockedKeyword(body, keyword) }
+}

@@ -21,6 +21,11 @@ fun isUsableMessagePattern(pattern: String): Boolean {
     return regexOrNull(pattern) != null
 }
 
+data class MessagePatternMatch(
+    val group: ConversationGroup,
+    val pattern: String,
+)
+
 /**
  * Group whose message pattern matches [body].
  * A pattern is a case-insensitive regular expression searched in the message text.
@@ -30,35 +35,57 @@ fun matchingMessagePatternGroup(
     groups: List<ConversationGroup>,
     body: String,
 ): ConversationGroup? {
+    return matchingMessagePattern(groups, body)?.group
+}
+
+/**
+ * Winning group message-pattern match for [body], or null when nothing matches.
+ * The longest matching pattern wins. When two patterns are the same length, the earlier group wins.
+ */
+fun matchingMessagePattern(
+    groups: List<ConversationGroup>,
+    body: String,
+): MessagePatternMatch? {
     if (body.isBlank()) {
         return null
     }
-    var bestGroup: ConversationGroup? = null
+    var bestMatch: MessagePatternMatch? = null
     var bestScore = 0
     var bestGroupIndex = Int.MAX_VALUE
     groups.forEachIndexed { groupIndex, group ->
-        val score = groupMessagePatternScore(group, body)
-        if (score <= 0) {
-            return@forEachIndexed
-        }
+        val pattern = bestMatchingGroupPattern(group, body) ?: return@forEachIndexed
+        val score = pattern.length
         val better = score > bestScore || (score == bestScore && groupIndex < bestGroupIndex)
         if (better) {
-            bestGroup = group
+            bestMatch = MessagePatternMatch(group = group, pattern = pattern)
             bestScore = score
             bestGroupIndex = groupIndex
         }
     }
-    return bestGroup
+    return bestMatch
 }
 
-private fun groupMessagePatternScore(group: ConversationGroup, body: String): Int {
-    var best = 0
+/**
+ * Regex that caused a keyword block or group-message filter for [body], if any.
+ * Blocked keywords take precedence over group message patterns.
+ */
+fun matchedWarningPattern(
+    body: String,
+    blockedKeywords: Iterable<String>,
+    groups: List<ConversationGroup>,
+): String? {
+    firstMatchingBlockedKeyword(body, blockedKeywords)?.let { return it }
+    return matchingMessagePattern(groups, body)?.pattern
+}
+
+private fun bestMatchingGroupPattern(group: ConversationGroup, body: String): String? {
+    var best: String? = null
     for (pattern in messagePatternsOf(group.messagePatterns)) {
         if (!matchesAnyRegexForm(pattern, body)) {
             continue
         }
-        if (pattern.length > best) {
-            best = pattern.length
+        if (best == null || pattern.length > best.length) {
+            best = pattern
         }
     }
     return best

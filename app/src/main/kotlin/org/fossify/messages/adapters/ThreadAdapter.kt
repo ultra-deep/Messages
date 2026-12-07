@@ -94,6 +94,7 @@ import org.fossify.messages.helpers.setupDocumentPreview
 import org.fossify.messages.helpers.setupVCardPreview
 import org.fossify.messages.helpers.standaloneEmojiCount
 import org.fossify.messages.models.Attachment
+import org.fossify.messages.models.BlockedReason
 import org.fossify.messages.models.Message
 import org.fossify.messages.models.ThreadItem
 import org.fossify.messages.models.ThreadItem.ThreadDateTime
@@ -126,6 +127,7 @@ class ThreadAdapter(
 
     private val messageBubblePadding =
         activity.resources.getDimensionPixelSize(org.fossify.commons.R.dimen.normal_margin)
+    private val warningMarker = BlockedReason.KEYWORD.listMarker()
 
     init {
         setupDragListener(true)
@@ -421,18 +423,8 @@ class ThreadAdapter(
         ItemMessageBinding.bind(view).apply {
             threadMessageHolder.isSelected = selectedKeys.contains(message.getSelectionKey())
             val emojiCount = message.body.standaloneEmojiCount()
-            threadMessageBody.apply {
-                text = message.body
-                beVisibleIf(message.body.isNotEmpty())
-                setOnLongClickListener {
-                    holder.viewLongClicked()
-                    true
-                }
-
-                setOnClickListener {
-                    holder.viewClicked(message)
-                }
-            }
+            bindMessageBody(threadMessageBody, message, holder)
+            bindWarningMarker(threadMessageWarningMarker, message)
 
             if (message.isReceivedMessage()) {
                 setupReceivedMessageView(messageBinding = this, message = message, emojiCount = emojiCount)
@@ -469,6 +461,11 @@ class ThreadAdapter(
                 clear(threadMessageWrapper.id, ConstraintSet.END)
                 connect(threadMessageWrapper.id, ConstraintSet.START, ConstraintSet.PARENT_ID, ConstraintSet.START)
                 applyTo(threadMessageHolder)
+            }
+
+            threadMessageBodyHolder.updateLayoutParams<RelativeLayout.LayoutParams> {
+                removeRule(RelativeLayout.ALIGN_PARENT_END)
+                addRule(RelativeLayout.END_OF, threadMessageSenderPhoto.id)
             }
 
             threadMessageSenderPhoto.beVisible()
@@ -520,12 +517,12 @@ class ThreadAdapter(
             val bubbleColor = sentBubbleColor()
             val contrastColor = bubbleColor.getContrastColor()
 
-            threadMessageBody.apply {
-                updateLayoutParams<RelativeLayout.LayoutParams> {
-                    removeRule(RelativeLayout.END_OF)
-                    addRule(RelativeLayout.ALIGN_PARENT_END)
-                }
+            threadMessageBodyHolder.updateLayoutParams<RelativeLayout.LayoutParams> {
+                removeRule(RelativeLayout.END_OF)
+                addRule(RelativeLayout.ALIGN_PARENT_END)
+            }
 
+            threadMessageBody.apply {
                 styleMessageBody(
                     bodyView = this,
                     isReceived = false,
@@ -548,6 +545,39 @@ class ThreadAdapter(
                     typeface = FontHelper.getTypeface(activity)
                     setCompoundDrawables(null, null, null, null)
                 }
+            }
+        }
+    }
+
+    private fun bindMessageBody(bodyView: MyTextView, message: Message, holder: ViewHolder) {
+        bodyView.apply {
+            text = message.body
+            beVisibleIf(message.body.isNotEmpty())
+            setOnLongClickListener {
+                holder.viewLongClicked()
+                true
+            }
+            setOnClickListener {
+                holder.viewClicked(message)
+            }
+        }
+    }
+
+    private fun bindWarningMarker(markerView: MyTextView, message: Message) {
+        val warningPattern = message.matchedWarningPattern
+        markerView.apply {
+            beVisibleIf(!warningPattern.isNullOrEmpty() && message.body.isNotEmpty())
+            if (warningPattern.isNullOrEmpty()) {
+                setOnClickListener(null)
+                return
+            }
+
+            text = warningMarker
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, fontSize * 0.8f)
+            setTypeface(FontHelper.getTypeface(activity), Typeface.BOLD)
+            setTextColor(activity.getProperPrimaryColor())
+            setOnClickListener {
+                SelectTextDialog(activity, warningPattern)
             }
         }
     }

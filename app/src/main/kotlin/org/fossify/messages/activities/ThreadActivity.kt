@@ -117,6 +117,7 @@ import org.fossify.messages.extensions.blockedMessagesTabBackgroundColor
 import org.fossify.messages.extensions.composeBarBackgroundColor
 import org.fossify.messages.extensions.conversationTabBackgroundColor
 import org.fossify.messages.extensions.config
+import org.fossify.messages.extensions.conversationGroupsDB
 import org.fossify.messages.extensions.conversationsDB
 import org.fossify.messages.extensions.copyToUri
 import org.fossify.messages.extensions.createTemporaryThread
@@ -176,6 +177,7 @@ import org.fossify.messages.helpers.IS_LAUNCHED_FROM_SHORTCUT
 import org.fossify.messages.helpers.IS_BLOCKED_CONVERSATION
 import org.fossify.messages.helpers.IS_RECYCLE_BIN
 import org.fossify.messages.helpers.MESSAGES_LIMIT
+import org.fossify.messages.helpers.matchedWarningPattern
 import org.fossify.messages.helpers.PICK_CONTACT_INTENT
 import org.fossify.messages.helpers.PICK_DOCUMENT_INTENT
 import org.fossify.messages.helpers.PICK_PHOTO_INTENT
@@ -1443,6 +1445,12 @@ class ThreadActivity : SimpleActivity() {
 
         val messageSnapshot = messages.toSortedMessages()
         val items = ArrayList<ThreadItem>()
+        val blockedKeywords = config.blockedKeywords
+        val conversationGroups = try {
+            conversationGroupsDB.getAll()
+        } catch (_: Exception) {
+            emptyList()
+        }
 
         val subscriptionIdToSimId = HashMap<Int, String>()
         subscriptionIdToSimId[-1] = "?"
@@ -1463,6 +1471,11 @@ class ThreadActivity : SimpleActivity() {
                 items.add(ThreadDateTime(message.date, simCardID))
                 prevDateTime = message.date
             }
+            message.matchedWarningPattern = matchedWarningPattern(
+                body = message.body,
+                blockedKeywords = blockedKeywords,
+                groups = conversationGroups,
+            )
             items.add(message)
 
             if (message.type == Telephony.Sms.MESSAGE_TYPE_FAILED) {
