@@ -1274,21 +1274,76 @@ fun Context.markThreadMessagesRead(threadId: Long) {
 }
 
 fun Context.markThreadMessagesUnread(threadId: Long) {
-    arrayOf(Sms.CONTENT_URI, Mms.CONTENT_URI).forEach { uri ->
-        val contentValues = ContentValues().apply {
-            put(Sms.READ, 0)
-            put(Sms.SEEN, 0)
+    markLatestInboxMessageUnread(threadId)
+    conversationsDB.updateUnreadState(threadId, read = false, unreadCount = 1)
+}
+
+private data class InboxMessageRef(val id: Long, val dateMillis: Long, val isMms: Boolean)
+
+/** Marks only the latest inbox message unread so the conversation badge stays at 1. */
+private fun Context.markLatestInboxMessageUnread(threadId: Long) {
+    val latestSms = latestInboxMessage(
+        uri = Sms.CONTENT_URI,
+        threadId = threadId,
+        dateColumn = Sms.DATE,
+        boxColumn = Sms.TYPE,
+        boxValue = Sms.MESSAGE_TYPE_INBOX,
+        dateInSeconds = false,
+        isMms = false,
+    )
+    val latestMms = latestInboxMessage(
+        uri = Mms.CONTENT_URI,
+        threadId = threadId,
+        dateColumn = Mms.DATE,
+        boxColumn = Mms.MESSAGE_BOX,
+        boxValue = Mms.MESSAGE_BOX_INBOX,
+        dateInSeconds = true,
+        isMms = true,
+    )
+    val latest = listOfNotNull(latestSms, latestMms).maxByOrNull { it.dateMillis } ?: return
+    markMessageUnread(latest.id, latest.isMms)
+}
+
+private fun Context.latestInboxMessage(
+    uri: Uri,
+    threadId: Long,
+    dateColumn: String,
+    boxColumn: String,
+    boxValue: Int,
+    dateInSeconds: Boolean,
+    isMms: Boolean,
+): InboxMessageRef? {
+    val projection = arrayOf(Sms._ID, dateColumn)
+    val selection = "${Sms.THREAD_ID}=? AND $boxColumn=?"
+    val selectionArgs = arrayOf(threadId.toString(), boxValue.toString())
+    return try {
+        contentResolver.query(
+            uri,
+            projection,
+            selection,
+            selectionArgs,
+            "$dateColumn DESC",
+        )?.use { cursor ->
+            if (!cursor.moveToFirst()) {
+                return null
+            }
+            val id = cursor.getLongValue(Sms._ID)
+            val rawDate = cursor.getLongValue(dateColumn)
+            val dateMillis = if (dateInSeconds) rawDate * 1000L else rawDate
+            InboxMessageRef(id, dateMillis, isMms)
         }
-        val selection = "${Sms.THREAD_ID} = ?"
-        val selectionArgs = arrayOf(threadId.toString())
-        contentResolver.update(uri, contentValues, selection, selectionArgs)
-    }
-    val unread = try {
-        getUnreadCountsByThread()?.get(threadId) ?: 1
     } catch (_: Exception) {
-        1
+        null
     }
-    conversationsDB.updateUnreadState(threadId, read = false, unreadCount = unread.coerceAtLeast(1))
+}
+
+fun Context.markMessageUnread(id: Long, isMMS: Boolean) {
+    val uri = if (isMMS) Mms.CONTENT_URI else Sms.CONTENT_URI
+    val contentValues = ContentValues().apply {
+        put(Sms.READ, 0)
+        put(Sms.SEEN, 0)
+    }
+    contentResolver.update(uri, contentValues, "${Sms._ID} = ?", arrayOf(id.toString()))
 } 
 
 @SuppressLint("NewApi")

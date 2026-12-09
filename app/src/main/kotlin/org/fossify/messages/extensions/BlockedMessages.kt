@@ -212,7 +212,7 @@ fun Context.markBlockedConversationRead(address: String) {
 }
 
 fun Context.markBlockedConversationUnread(address: String) {
-    markBlockedMessagesUnread(entriesForAddress(address))
+    markBlockedMessagesUnread(latestReadBlockedEntries(listOf(address)))
 }
 
 fun Context.markBlockedConversationsRead(addresses: List<String>) {
@@ -220,7 +220,7 @@ fun Context.markBlockedConversationsRead(addresses: List<String>) {
 }
 
 fun Context.markBlockedConversationsUnread(addresses: List<String>) {
-    markBlockedMessagesUnread(entriesForAddresses(addresses))
+    markBlockedMessagesUnread(latestReadBlockedEntries(addresses))
 }
 
 fun Context.deleteBlockedConversations(addresses: List<String>) {
@@ -553,6 +553,15 @@ private fun Context.entriesForAddress(address: String): List<BlockedMessageEntry
 private fun Context.entriesForAddresses(addresses: List<String>): List<BlockedMessageEntry> {
     val keys = addresses.map { it.conversationKey() }.toSet()
     return getBlockedMessageEntries().filter { it.conversationKey() in keys }
+}
+
+/** One latest read message per conversation so mark-as-unread only bumps the badge by 1. */
+private fun Context.latestReadBlockedEntries(addresses: List<String>): List<BlockedMessageEntry> {
+    return addresses.mapNotNull { address ->
+        entriesForAddress(address)
+            .filter { it.read }
+            .maxByOrNull { it.dateMillis }
+    }
 }
 
 private fun Context.toBlockedConversation(entries: List<BlockedMessageEntry>): Conversation {
