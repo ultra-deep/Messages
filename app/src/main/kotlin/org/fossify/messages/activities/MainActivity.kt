@@ -90,6 +90,7 @@ import org.fossify.messages.extensions.archivedMessagesTabBackgroundColor
 import org.fossify.messages.extensions.blockedMessagesTabBackgroundColor
 import org.fossify.messages.extensions.resolvedBackgroundColor
 import org.fossify.messages.extensions.countUnreadBlockedMessages
+import org.fossify.messages.extensions.markAllBlockedMessagesRead
 import org.fossify.messages.extensions.peekBlockedConversations
 import org.fossify.messages.extensions.peekUnreadBlockedCount
 import org.fossify.messages.extensions.reloadBlockedConversations
@@ -358,7 +359,7 @@ class MainActivity : SimpleActivity() {
         appliedShowBlockedTab = showBlocked
         appliedShowArchivedTab = showArchived
         if (leaveBlockedView) {
-            showingBlockedTab = false
+            setShowingBlockedTab(false)
         }
         if (leaveArchivedView) {
             showingArchivedTab = false
@@ -519,7 +520,7 @@ class MainActivity : SimpleActivity() {
         if (ignoreTabSelection) {
             return
         }
-        showingBlockedTab = position == blockedTabIndex()
+        setShowingBlockedTab(position == blockedTabIndex())
         showingArchivedTab = position == archivedTabIndex()
         selectedGroupId = groupIdForTab(position)
         binding.conversationsFab.beVisibleIf(showingInbox())
@@ -545,13 +546,31 @@ class MainActivity : SimpleActivity() {
         return (visibleTabs.getOrNull(position) as? ConversationTab.Group)?.id ?: 0L
     }
 
+    private fun setShowingBlockedTab(value: Boolean) {
+        if (showingBlockedTab && !value) {
+            markUnreadBlockedMessagesReadOnLeave()
+        }
+        showingBlockedTab = value
+    }
+
+    private fun markUnreadBlockedMessagesReadOnLeave() {
+        val unread = peekUnreadBlockedCount() ?: knownBlockedUnreadCount
+        if (unread <= 0) {
+            return
+        }
+        updateBlockedTabBadge(0)
+        ensureBackgroundThread {
+            markAllBlockedMessagesRead()
+        }
+    }
+
     private fun showBlockedTab() {
         val index = blockedTabIndex()
         if (index >= 0) {
             selectConversationTab(index)
             return
         }
-        showingBlockedTab = true
+        setShowingBlockedTab(true)
         showingArchivedTab = false
         selectedGroupId = 0L
         ignoreTabSelection = true
@@ -571,7 +590,7 @@ class MainActivity : SimpleActivity() {
             selectConversationTab(index)
             return
         }
-        showingBlockedTab = false
+        setShowingBlockedTab(false)
         showingArchivedTab = true
         selectedGroupId = 0L
         ignoreTabSelection = true
@@ -1197,7 +1216,7 @@ class MainActivity : SimpleActivity() {
                 groupedConversations = state.grouped
                 if (selectGroupId != 0L) {
                     selectedGroupId = selectGroupId
-                    showingBlockedTab = false
+                    setShowingBlockedTab(false)
                     showingArchivedTab = false
                 }
                 rememberInbox(state.inbox)
@@ -1450,7 +1469,7 @@ class MainActivity : SimpleActivity() {
                         return@runOnUiThread
                     }
                     selectedGroupId = 0L
-                    showingBlockedTab = false
+                    setShowingBlockedTab(false)
                     showingArchivedTab = false
                     selectConversationTab(messagesTabIndex())
                     initMessenger()

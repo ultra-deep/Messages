@@ -219,6 +219,10 @@ fun Context.markBlockedConversationsRead(addresses: List<String>) {
     markBlockedMessagesRead(entriesForAddresses(addresses))
 }
 
+fun Context.markAllBlockedMessagesRead() {
+    markBlockedMessagesRead(getBlockedMessageEntries())
+}
+
 fun Context.markBlockedConversationsUnread(addresses: List<String>) {
     markBlockedMessagesUnread(latestReadBlockedEntries(addresses))
 }
