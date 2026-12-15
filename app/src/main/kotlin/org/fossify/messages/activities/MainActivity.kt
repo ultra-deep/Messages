@@ -555,7 +555,7 @@ class MainActivity : SimpleActivity() {
 
     private fun markUnreadBlockedMessagesReadOnLeave() {
         val unread = peekUnreadBlockedCount() ?: knownBlockedUnreadCount
-        if (unread <= 0) {
+        if ((unread ?: 0) <= 0) {
             return
         }
         updateBlockedTabBadge(0)
